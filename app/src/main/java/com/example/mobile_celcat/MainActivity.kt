@@ -13,16 +13,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import com.example.mobile_celcat.ui.theme.Mobile_CelcatTheme
-import com.example.mobile_celcat.ui.theme.Typography
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.activity.viewModels
 import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -37,6 +37,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -44,9 +47,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,7 +64,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 import kotlin.stackTrace
+import kotlin.text.category
+
+import com.example.mobile_celcat.ui.theme.*
+import kotlin.collections.component1
+import kotlin.collections.component2
+import kotlin.collections.component3
 import kotlin.text.category
 
 
@@ -74,16 +88,23 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            Mobile_CelcatTheme {
-                AppContent(viewModel = viewModel)
-                }
+            val systemDark = isSystemInDarkTheme()
+            var isDarkTheme by remember { mutableStateOf(systemDark) }
+            Mobile_CelcatTheme(darkTheme = isDarkTheme) {
+                AppContent(
+                    viewModel = viewModel,
+                    isDarkTheme = isDarkTheme,
+                    onToggleTheme = { isDarkTheme = !isDarkTheme })
             }
         }
+    }
 }
 
 @Composable
 fun AppContent(
-    viewModel: CelcatViewModel
+    viewModel: CelcatViewModel,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit
 ) {
     val context = LocalContext.current
     val statusState by viewModel.statusState.collectAsState()
@@ -101,7 +122,7 @@ fun AppContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(CampusBg)
     ) {
         Row(
             modifier = Modifier
@@ -126,7 +147,7 @@ fun AppContent(
                             text = "Mobile Celcat",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.primary
+                            color = CampusText
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                     }}
@@ -146,12 +167,13 @@ fun AppContent(
                                 Text(
                                     text = selectedGroup?.name ?: "Pick group...",
                                     fontSize = 12.sp,
+                                    color = CampusText,
                                 )
                             }
                             DropdownMenu(
                                 expanded = expandedGroupDropdown,
                                 onDismissRequest = { expandedGroupDropdown = false },
-                                modifier = Modifier.background(MaterialTheme.colorScheme.background)
+                                modifier = Modifier.background(CampusSurface2)
                             ) {
                                 groups.forEach { group ->
                                     DropdownMenuItem(
@@ -159,7 +181,7 @@ fun AppContent(
                                             Text(
                                                 group.name,
                                                 fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.primary
+                                                color = CampusText
                                             )
                                         },
                                         onClick = {
@@ -171,24 +193,24 @@ fun AppContent(
                                 }
                             }
                         }
-                            Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
 
-                            Button(
-                                onClick = {
-                                    if (selectedGroup == null) {
-                                        viewModel.retryOrRefreshAll(context)
-                                    } else {
-                                        selectedGroup?.let { group ->
-                                            viewModel.fetchSchedule(group.id, forceRefresh = true)
-                                        }
+                        Button(
+                            onClick = {
+                                if (selectedGroup == null) {
+                                    viewModel.retryOrRefreshAll(context)
+                                } else {
+                                    selectedGroup?.let { group ->
+                                        viewModel.fetchSchedule(group.id, forceRefresh = true)
                                     }
-                                },
-                                modifier = Modifier.height(36.dp),
-                                shape = RoundedCornerShape(6.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-                            ) {
-                                Text("Reload", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                            }
+                                }
+                            },
+                            modifier = Modifier.height(36.dp),
+                            shape = RoundedCornerShape(6.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = CampusText)
+                        ) {
+                            Text("Reload", fontSize = 12.sp, color = CampusSurface)
+                        }
 
                     }
                 }
@@ -201,6 +223,7 @@ fun AppContent(
         ) {
             val statusState by viewModel.statusState.collectAsState()
             val displayedEvents by viewModel.displayedEvents.collectAsState()
+            val selectedDate by viewModel.selectedDate.collectAsState()
 
             Column(modifier = Modifier.fillMaxSize()) {
 
@@ -223,12 +246,12 @@ fun AppContent(
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
 
-                                    CircularProgressIndicator(color = MaterialTheme.colorScheme.secondary)
+                                    CircularProgressIndicator(color = CampusText2)
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text(
                                         "Loading schedule...",
                                         fontSize = 13.sp,
-                                        color = MaterialTheme.colorScheme.secondary
+                                        color = CampusText2
                                     )
                                 }
                             }
@@ -236,6 +259,18 @@ fun AppContent(
 
                         is StatusState.Success -> {
                             Column(modifier = Modifier.fillMaxSize()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(60.dp)
+                                ) {
+                                    DateNavigationBar(
+                                        selectedDate = selectedDate,
+                                        onPrevDay = { viewModel.changeDateOffset(-1) },
+                                        onToday = { viewModel.selectToday() },
+                                        onNextDay = { viewModel.changeDateOffset(1) }
+                                    )
+                                }
                                 if (displayedEvents.isNotEmpty()) {
                                     LazyColumn(
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -255,7 +290,7 @@ fun AppContent(
                                     ) {
                                         Text(
                                             text = "No classes scheduled for this date.",
-                                            color = MaterialTheme.colorScheme.secondary,
+                                            color = CampusText2,
                                             fontSize = 13.sp
                                         )
                                     }
@@ -272,7 +307,7 @@ fun AppContent(
                             ) {
                                 Text(
                                     text = "Select your group and tap Load",
-                                    color = MaterialTheme.colorScheme.secondary
+                                    color = CampusText3
                                 )
                             }
                         }
@@ -281,50 +316,95 @@ fun AppContent(
             }
         }
     }
-    }
+}
+
 @Composable
 fun EventCard(event: CalendarEvent) {
+    val (categoryBgColor, categoryLineColor, categoryTextColor) =
+        when (event.category.trim()) {
+            "Lecture" ->
+                Triple(CampusGreenBg, CampusGreen, CampusGreenText)
+
+            "Project" ->
+                Triple(CampusAmberBg, CampusAmber, CampusAmberText)
+
+            "Tutorials" ->
+                Triple(CampusRedBg, CampusRed, CampusRedText)
+
+            "Laboratory", "Laboratories" ->
+                Triple(CampusBlueBg, CampusBlue, CampusBlueText)
+
+            "Foreign language" ->
+                Triple(CampusFuchiaBg, CampusFuchia, CampusFuchiaText)
+
+            else ->
+                Triple(CampusSurface, CampusSurface, CampusText)
+        }
+
     Card(
         modifier = Modifier
-            .fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.onBackground)
+            .fillMaxWidth()
+            .border(1.dp, CampusBorder, RoundedCornerShape(10.dp)),
+        colors = CardDefaults.cardColors(
+            containerColor = CampusSurface2
+        ),
+        shape = RoundedCornerShape(10.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min)
         ) {
+            // Colored category stripe
             Box(
                 modifier = Modifier
                     .width(6.dp)
                     .fillMaxHeight()
+                    .background(categoryLineColor)
             )
 
-            Column(modifier = Modifier.padding(12.dp)) {
 
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp)
+            ) {
+
+                // Time + Category row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Time Range
                     Text(
                         text = "${event.startTime} - ${event.endTime}",
                         fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary
+                        color = CampusText3
                     )
 
                     if (event.category.isNotBlank()) {
                         Box(
                             modifier = Modifier
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .background(
+                                    categoryBgColor,
+                                    RoundedCornerShape(100.dp)
+                                )
+                                .border(
+                                    0.5.dp,
+                                    CampusBorder,
+                                    RoundedCornerShape(100.dp)
+                                )
+                                .padding(
+                                    horizontal = 8.dp,
+                                    vertical = 2.dp
+                                )
                         ) {
                             Text(
                                 text = event.category,
                                 fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = categoryTextColor,
                                 fontWeight = FontWeight.Medium
                             )
                         }
@@ -333,34 +413,45 @@ fun EventCard(event: CalendarEvent) {
 
                 Spacer(modifier = Modifier.height(6.dp))
 
+                // Event title
                 Text(
                     text = event.title,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = CampusText
                 )
 
+                // Professor
                 if (event.professor.isNotBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))
+
                     Text(
                         text = event.professor,
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.secondary
+                        color = CampusText3
                     )
                 }
 
+                // Location
                 if (event.location.isNotBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
+
                     Box(
                         modifier = Modifier
-                            .background(MaterialTheme.colorScheme.onBackground, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .background(
+                                CampusSurface2,
+                                RoundedCornerShape(4.dp)
+                            )
+                            .padding(
+                                horizontal = 6.dp,
+                                vertical = 2.dp
+                            )
                     ) {
                         Text(
                             text = "○ ${event.location}",
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.primary
+                            color = CampusText
                         )
                     }
                 }
@@ -368,6 +459,7 @@ fun EventCard(event: CalendarEvent) {
         }
     }
 }
+
 
 @Composable
 fun DebugErrorCard(detail: ErrorDetail) {
@@ -416,4 +508,47 @@ fun DebugErrorCard(detail: ErrorDetail) {
         }
     }
 }
+@Composable
+fun DateNavigationBar(
+    selectedDate: Calendar,
+    onPrevDay: () -> Unit,
+    onToday: () -> Unit,
+    onNextDay: () -> Unit
+) {
+    val dateFormat = SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault())
+    val formattedDate = dateFormat.format(selectedDate.time)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onPrevDay) {
+            Icon(Icons.Default.ArrowBack, contentDescription = "Previous Day", tint = CampusText)
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = formattedDate,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = CampusText
+            )
+            TextButton(
+                onClick = onToday,
+                contentPadding = PaddingValues(0.dp)
+            ) {
+                Text("Jump to Today", fontSize = 11.sp, color = CampusAmber)
+            }
+        }
+
+        IconButton(onClick = onNextDay) {
+            Icon(Icons.Default.ArrowForward, contentDescription = "Next Day", tint = CampusText)
+        }
+    }
+}
+
+private fun String?.isNull_or_Blank(): Boolean = this == null || this.trim().isEmpty()
 

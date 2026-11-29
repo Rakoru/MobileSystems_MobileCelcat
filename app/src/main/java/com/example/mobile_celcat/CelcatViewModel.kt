@@ -58,6 +58,13 @@ class CelcatViewModel : ViewModel() {
 
     private var appContext: Context? = null
 
+    var selectedDate = MutableStateFlow<Calendar>(Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    })
+
     fun initAndLoad(context: Context) {
         appContext = context.applicationContext
 
@@ -247,8 +254,28 @@ class CelcatViewModel : ViewModel() {
                 }
         }
     }
+
+    fun changeDateOffset(offsetDays: Int) {
+        val newCal = (selectedDate.value.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_MONTH, offsetDays)
+        }
+        selectedDate.value = newCal
+        refreshDateEvents()
+    }
+
+    fun selectToday() {
+        val targetCalendar = Calendar.getInstance()
+
+        selectedDate.value = (targetCalendar.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        refreshDateEvents()
+    }
     private fun refreshDateEvents() {
-        val dateCopy = Calendar.getInstance()
+        val dateCopy = (selectedDate.value.clone() as Calendar)
         val freshEvents = repository.getEventsForDate(
             allEvents = allMasterEvents,
             targetDate = dateCopy,
