@@ -61,6 +61,22 @@ class CelcatViewModel : ViewModel() {
     fun initAndLoad(context: Context) {
         appContext = context.applicationContext
 
+        if (!sessionCookies.isNullOrBlank() && _groups.value.isNotEmpty()) {
+            if (_statusState.value !is StatusState.Success) {
+                _statusState.value = StatusState.Success
+            }
+            return
+        }
+
+        val prefs = context.getSharedPreferences("portablecat_prefs", Context.MODE_PRIVATE)
+        val lastGroupId = prefs.getString("cached_group_id", null)
+        if (!lastGroupId.isNullOrBlank()) {
+            val cachedJson = loadScheduleFromDisk(lastGroupId)
+            if (!cachedJson.isNullOrBlank()) {
+                parseAndApplyRawJson(cachedJson, lastGroupId)
+            }
+        }
+
         viewModelScope.launch {
             if (_statusState.value !is StatusState.Success) {
                 _statusState.value = StatusState.Loading
@@ -98,6 +114,87 @@ class CelcatViewModel : ViewModel() {
                 }
         }
     }
+
+    fun retryOrRefreshAll(context: Context) {
+        val prefs = context.getSharedPreferences("portablecat_prefs", Context.MODE_PRIVATE)
+        val cachedGroupId = prefs.getString("cached_group_id", null)
+
+        _statusState.value = StatusState.Loading
+
+        viewModelScope.launch {
+            CelcatSessionManager(context).obtainSessionCookies { cookies ->
+                sessionCookies = cookies
+
+                viewModelScope.launch {
+                    try {
+                        repository.fetchGroups(
+                            cookies = cookies,
+                            query = ""
+                        )
+                            .onSuccess { groupList ->
+                                _groups.value = groupList
+
+                                if (!cachedGroupId.isNullOrBlank()) {
+                                    fetchSchedule(cachedGroupId, forceRefresh = true)
+                                } else {
+                                    _statusState.value = StatusState.Success
+                                }
+                            }
+                            .onFailure { exception ->
+                                _statusState.value = StatusState.Error(
+                                    ErrorDetail(
+                                        title = "Failed to Fetch Groups",
+                                        targetUrl = "${apiBaseUrl.value}/resources",
+                                        rawMessage = exception.message ?: "Unknown Connection Error \n Check your internet connection",
+                                        stackTrace = getStackTraceString(exception)
+                                    )
+                                )
+                            }
+
+                    } catch (e: Exception) {
+                        _statusState.value = StatusState.Error(
+                            ErrorDetail(
+                                title = "Connection Failed",
+                                targetUrl = "https://lodz.celcat.cloud",
+                                rawMessage = e.message ?: "Could not connect to server.",
+                                stackTrace = getStackTraceString(e)
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun saveScheduleToDisk(groupId: String, rawJson: String) {
+        val ctx = appContext ?: return
+        try {
+            val file = File(ctx.filesDir, "cached_schedule.json")
+            file.writeText(rawJson)
+
+            val prefs = ctx.getSharedPreferences("portablecat_prefs", Context.MODE_PRIVATE)
+            prefs.edit().putString("cached_group_id", groupId).apply()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    private fun loadScheduleFromDisk(groupId: String): String? {
+        val ctx = appContext ?: return null
+        return try {
+            val prefs = ctx.getSharedPreferences("portablecat_prefs", Context.MODE_PRIVATE)
+            val savedGroupId = prefs.getString("cached_group_id", null)
+
+            if (savedGroupId == groupId) {
+                val file = File(ctx.filesDir, "cached_schedule.json")
+                if (file.exists()) file.readText() else null
+            } else {
+                null
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
     private fun parseAndApplyRawJson(rawJson: String, groupId: String) {
         rawDebugText.value = rawJson
         val (parsedEvents, monday) = repository.parseCelcatResponse(rawJson, groupId)
@@ -110,8 +207,23 @@ class CelcatViewModel : ViewModel() {
         _statusState.value = StatusState.Success
     }
 
-    fun fetchSchedule(groupId: String) {
+    fun fetchSchedule(groupId: String, forceRefresh: Boolean = false) {
+        if (!forceRefresh && groupId == currentGroupId && allMasterEvents.isNotEmpty()) {
+            refreshDateEvents()
+            _statusState.value = StatusState.Success
+            return
+        }
+
         currentGroupId = groupId
+
+        if (!forceRefresh) {
+            val cachedJson = loadScheduleFromDisk(groupId)
+            if (!cachedJson.isNullOrBlank()) {
+                parseAndApplyRawJson(cachedJson, groupId)
+                return
+            }
+        }
+
         val cookies = sessionCookies ?: ""
 
         viewModelScope.launch {
@@ -119,6 +231,8 @@ class CelcatViewModel : ViewModel() {
 
             repository.fetchRawSchedule(groupId = groupId, cookies = cookies)
                 .onSuccess { rawJson ->
+                    saveScheduleToDisk(groupId, rawJson)
+
                     parseAndApplyRawJson(rawJson, groupId)
                 }
                 .onFailure { err ->

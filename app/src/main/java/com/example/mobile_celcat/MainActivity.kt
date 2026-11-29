@@ -151,11 +151,17 @@ fun AppContent(
                             DropdownMenu(
                                 expanded = expandedGroupDropdown,
                                 onDismissRequest = { expandedGroupDropdown = false },
-                                modifier = Modifier.background(MaterialTheme.colorScheme.onBackground)
+                                modifier = Modifier.background(MaterialTheme.colorScheme.background)
                             ) {
                                 groups.forEach { group ->
                                     DropdownMenuItem(
-                                        text = { Text(group.name, fontSize = 12.sp) },
+                                        text = {
+                                            Text(
+                                                group.name,
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        },
                                         onClick = {
                                             selectedGroup = group
                                             expandedGroupDropdown = false
@@ -165,6 +171,25 @@ fun AppContent(
                                 }
                             }
                         }
+                            Spacer(modifier = Modifier.width(4.dp))
+
+                            Button(
+                                onClick = {
+                                    if (selectedGroup == null) {
+                                        viewModel.retryOrRefreshAll(context)
+                                    } else {
+                                        selectedGroup?.let { group ->
+                                            viewModel.fetchSchedule(group.id, forceRefresh = true)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.height(36.dp),
+                                shape = RoundedCornerShape(6.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
+                            ) {
+                                Text("Reload", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                            }
+
                     }
                 }
             }
