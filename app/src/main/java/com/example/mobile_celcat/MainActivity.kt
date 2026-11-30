@@ -14,7 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.Alignment
+
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.activity.viewModels
@@ -53,6 +53,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,12 +61,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -77,6 +80,10 @@ import kotlin.collections.component1
 import kotlin.collections.component2
 import kotlin.collections.component3
 import kotlin.text.category
+
+import java.time.format.DateTimeFormatter
+import kotlin.collections.get
+import kotlin.text.contains
 
 
 class MainActivity : ComponentActivity() {
@@ -113,9 +120,11 @@ fun AppContent(
     val groups by viewModel.groups.collectAsState()
     val events by viewModel.events.collectAsState()
     val apiBaseUrl by viewModel.apiBaseUrl.collectAsState()
+    val lastScheduleFetch by viewModel.lastScheduleFetch.collectAsState()
 
     var selectedGroup by remember { mutableStateOf<Group?>(null) }
     var expandedGroupDropdown by remember { mutableStateOf(false) }
+    var isSettingsOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.initAndLoad(context)
@@ -220,7 +229,8 @@ fun AppContent(
         }
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .padding(16.dp)
         ) {
             val statusState by viewModel.statusState.collectAsState()
@@ -311,6 +321,274 @@ fun AppContent(
                                     text = "Select your group and tap Load",
                                     color = CampusText3
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(horizontalAlignment = Alignment.End) {
+                var catIcon by remember { mutableStateOf(false) }
+                IconButton(onClick = { catIcon =! catIcon }) {
+                    Text(if (catIcon) " \uD80C\uDCE0" else " ", fontSize = 20.sp, color = CampusText)
+                }
+            }
+            Spacer(modifier = Modifier.weight(1f))
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = lastScheduleFetch?.format(
+                        DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm")
+                    )?.let {
+                        "Last schedule fetch: $it"
+                    } ?: "Schedule not fetched yet",
+                    fontSize = 10.sp,
+                    color = CampusText3
+                )
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            Column(horizontalAlignment = Alignment.End) {
+                IconButton(onClick = { isSettingsOpen = true }) {
+                    Text("⚙", fontSize = 20.sp, color = CampusText)
+                }
+            }
+        }
+        if(isSettingsOpen) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .zIndex(1f),
+                color = CampusSurface
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    val isDebugOverride by viewModel.isDebugTimeOverride.collectAsState()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Settings",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CampusText
+                        )
+
+                        IconButton(onClick = { isSettingsOpen = false }) {
+                            Text("✕", fontSize = 18.sp, color = CampusText)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, CampusBorder, RoundedCornerShape(12.dp)),
+                        color = CampusSurface2,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "App Theme",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CampusText
+                                )
+                                Text(
+                                    text = if (isDarkTheme) "Dark Mode Active" else "Light Mode Active",
+                                    fontSize = 12.sp,
+                                    color = CampusText2
+                                )
+                            }
+                            IconButton(onClick = { onToggleTheme() }) {
+                                Text(
+                                    if (isDarkTheme) "✩" else "☼",
+                                    modifier = Modifier.offset(y = (-3).dp),
+                                    fontSize = 20.sp,
+                                    color = CampusText
+                                )
+                            }
+
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, CampusBorder, RoundedCornerShape(12.dp)),
+                        color = CampusSurface2,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "Debug Time Override ⏱",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = CampusText
+                                    )
+                                    Text(
+                                        text = if (isDebugOverride) "Manual Override Active" else "Automatic System Time",
+                                        fontSize = 12.sp,
+                                        color = if (isDebugOverride) CampusAmberText else CampusText2
+                                    )
+                                }
+
+                                if (isDebugOverride) {
+                                    TextButton(
+                                        onClick = { viewModel.resetTimeToAutomatic() }
+                                    ) {
+                                        Text(
+                                            "Reset to Auto",
+                                            fontSize = 12.sp,
+                                            color = CampusBlueText
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val currentCal = viewModel.selectedDate.value
+
+                                        android.app.DatePickerDialog(
+                                            context,
+                                            { _, year, month, dayOfMonth ->
+                                                android.app.TimePickerDialog(
+                                                    context,
+                                                    { _, hourOfDay, minute ->
+                                                        viewModel.setManualDebugDateTime(
+                                                            year,
+                                                            month,
+                                                            dayOfMonth,
+                                                            hourOfDay,
+                                                            minute
+                                                        )
+                                                    },
+                                                    currentCal.get(Calendar.HOUR_OF_DAY),
+                                                    currentCal.get(Calendar.MINUTE),
+                                                    true
+                                                ).show()
+                                            },
+                                            currentCal.get(Calendar.YEAR),
+                                            currentCal.get(Calendar.MONTH),
+                                            currentCal.get(Calendar.DAY_OF_MONTH)
+                                        ).show()
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        "Set Custom Date/Time",
+                                        fontSize = 12.sp,
+                                        color = CampusText
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val disabledCategories by viewModel.disabledCategories.collectAsState()
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, CampusBorder, RoundedCornerShape(12.dp)),
+                        color = CampusSurface2,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
+                            Text(
+                                text = "Visible Categories",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CampusText
+                            )
+                            Text(
+                                text = "Toggle subject categories on or off",
+                                fontSize = 12.sp,
+                                color = CampusText2
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            val categories = listOf(
+                                "Lecture" to "Lectures",
+                                "Laboratory" to "Laboratories",
+                                "Tutorials" to "Tutorials",
+                                "Project" to "Projects",
+                                "Foreign language" to "Foreign Language",
+                                "Other" to "Other / Uncategorized"
+                            )
+
+                            categories.forEach { (key, label) ->
+                                val isVisible = !disabledCategories.contains(key)
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 13.sp,
+                                        color = CampusText
+                                    )
+                                    Switch(
+                                        checked = isVisible,
+                                        onCheckedChange = { checked ->
+                                            viewModel.toggleCategoryFilter(key, checked)
+                                        }
+                                    )
+                                }
                             }
                         }
                     }

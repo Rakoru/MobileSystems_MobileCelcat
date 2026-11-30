@@ -23,6 +23,8 @@ import kotlin.div
 import kotlin.onFailure
 import kotlin.rem
 import kotlin.text.category
+import java.time.LocalDateTime
+import kotlin.text.category
 
 
 sealed class StatusState {
@@ -55,6 +57,10 @@ class CelcatViewModel : ViewModel() {
     private var semesterStart: Calendar? = null
     private val _displayedEvents = MutableStateFlow<List<CalendarEvent>>(emptyList())
     val displayedEvents: StateFlow<List<CalendarEvent>> = _displayedEvents.asStateFlow()
+
+    private val _lastScheduleFetch = MutableStateFlow<LocalDateTime?>(null)
+    val lastScheduleFetch: StateFlow<LocalDateTime?> =
+        _lastScheduleFetch.asStateFlow()
 
     private var appContext: Context? = null
 
@@ -239,7 +245,7 @@ class CelcatViewModel : ViewModel() {
             repository.fetchRawSchedule(groupId = groupId, cookies = cookies)
                 .onSuccess { rawJson ->
                     saveScheduleToDisk(groupId, rawJson)
-
+                    _lastScheduleFetch.value = LocalDateTime.now()
                     parseAndApplyRawJson(rawJson, groupId)
                 }
                 .onFailure { err ->
@@ -264,7 +270,7 @@ class CelcatViewModel : ViewModel() {
     }
 
     fun selectToday() {
-        val targetCalendar = Calendar.getInstance()
+        val targetCalendar = overrideCalendar ?: Calendar.getInstance()
 
         selectedDate.value = (targetCalendar.clone() as Calendar).apply {
             set(Calendar.HOUR_OF_DAY, 0)
@@ -274,6 +280,41 @@ class CelcatViewModel : ViewModel() {
         }
         refreshDateEvents()
     }
+
+    var isDebugTimeOverride = MutableStateFlow(false)
+
+    private var overrideCalendar: Calendar? = null
+
+    fun setManualDebugDateTime(year: Int, month: Int, day: Int, hour: Int, minute: Int) {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, month)
+            set(Calendar.DAY_OF_MONTH, day)
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        overrideCalendar = cal
+        isDebugTimeOverride.value = true
+
+        selectedDate.value = (cal.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        refreshDateEvents()
+    }
+
+    fun resetTimeToAutomatic() {
+        overrideCalendar = null
+        isDebugTimeOverride.value = false
+        selectToday()
+    }
+
     private fun refreshDateEvents() {
         val dateCopy = (selectedDate.value.clone() as Calendar)
         val freshEvents = repository.getEventsForDate(
@@ -281,11 +322,38 @@ class CelcatViewModel : ViewModel() {
             targetDate = dateCopy,
             semesterStart = semesterStart
         )
+        val disabled = disabledCategories.value
 
-        _displayedEvents.value = freshEvents
+        val filteredEvents = freshEvents.filter { event ->
+            val cat = event.category.trim()
+            val normalizedCategory = when {
+                cat.equals("Lecture", ignoreCase = true) -> "Lecture"
+                cat.equals("Laboratory", ignoreCase = true) || cat.equals("Laboratories", ignoreCase = true) -> "Laboratory"
+                cat.equals("Tutorials", ignoreCase = true) -> "Tutorials"
+                cat.equals("Project", ignoreCase = true) -> "Project"
+                cat.equals("Foreign language", ignoreCase = true) -> "Foreign language"
+                else -> "Other"
+            }
+            !disabled.contains(normalizedCategory)
+        }
+
+        _displayedEvents.value = filteredEvents
             .distinctBy { "${it.id}_${it.startMs}_${it.dayOfWeek}" }
             .sortedBy { it.startMs }
 
+    }
+
+    val disabledCategories = MutableStateFlow<Set<String>>(emptySet())
+
+    fun toggleCategoryFilter(categoryKey: String, isVisible: Boolean) {
+        val current = disabledCategories.value.toMutableSet()
+        if (isVisible) {
+            current.remove(categoryKey)
+        } else {
+            current.add(categoryKey)
+        }
+        disabledCategories.value = current
+        refreshDateEvents()
     }
 
     private fun getStackTraceString(throwable: Throwable): String {
