@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -40,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -320,6 +322,7 @@ fun AppContent(
 
 @Composable
 fun EventCard(event: CalendarEvent) {
+    val context = LocalContext.current
     val (categoryBgColor, categoryLineColor, categoryTextColor) =
         when (event.category.trim()) {
             "Lecture" ->
@@ -436,23 +439,45 @@ fun EventCard(event: CalendarEvent) {
                 if (event.location.isNotBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    Box(
-                        modifier = Modifier
-                            .background(
-                                CampusSurface2,
-                                RoundedCornerShape(4.dp)
-                            )
-                            .padding(
-                                horizontal = 6.dp,
-                                vertical = 2.dp
-                            )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "○ ${event.location}",
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = CampusText
-                        )
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    CampusSurface2,
+                                    RoundedCornerShape(6.dp)
+                                )
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .weight(1f, fill = false)
+                        ) {
+                            Text(
+                                text = "○ ${event.location}",
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = CampusText
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(4.dp))
+
+                        IconButton(
+                            onClick = {
+                                CampusBuildings.openGoogleMaps(
+                                    context = context,
+                                    location = event.location
+                                )
+                            },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Place,
+                                contentDescription = "Open location in Google Maps",
+                                tint = CampusText3,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
