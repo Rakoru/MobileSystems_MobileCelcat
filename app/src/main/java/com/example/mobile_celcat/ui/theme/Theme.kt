@@ -20,10 +20,10 @@ val LocalDarkTheme = compositionLocalOf { false }
 val CampusBgLight = Color(0xFFF7F6F2)
 val CampusBgDark = Color(0xFF1A1916)
 
-val CampusSurfaceLight = Color(0xFFFFFFFF)
+val CampusSurfaceLight = Color(0xFFF0EFE9)
 val CampusSurfaceDark = Color(0xFF23211D)
 
-val CampusSurface2Light = Color(0xFFF0EFE9)
+val CampusSurface2Light = Color(0xFFFFFFFF)
 val CampusSurface2Dark = Color(0xFF242320)
 
 val CampusBorderLight = Color(0xFFE2E0D8)

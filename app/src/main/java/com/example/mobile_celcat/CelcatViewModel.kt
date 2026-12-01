@@ -24,6 +24,10 @@ import kotlin.onFailure
 import kotlin.rem
 import kotlin.text.category
 import java.time.LocalDateTime
+import kotlin.collections.get
+import kotlin.compareTo
+import kotlin.div
+import kotlin.rem
 import kotlin.text.category
 
 
@@ -65,6 +69,10 @@ class CelcatViewModel : ViewModel() {
     private val _isDarkTheme = MutableStateFlow<Boolean?>(null)
     val isDarkTheme: StateFlow<Boolean?> = _isDarkTheme.asStateFlow()
 
+    val isBackgroundNotificationEnabled = MutableStateFlow(true)
+
+    var isPermanentNotification = MutableStateFlow(false)
+
     private var appContext: Context? = null
 
     var selectedDate = MutableStateFlow<Calendar>(Calendar.getInstance().apply {
@@ -77,7 +85,18 @@ class CelcatViewModel : ViewModel() {
     fun initAndLoad(context: Context) {
         appContext = context.applicationContext
 
+        initNotificationManager(appContext!!)
+
         val prefs = context.getSharedPreferences("portablecat_prefs", Context.MODE_PRIVATE)
+
+        val bgEnabled = prefs.getBoolean("is_background_notif_enabled", true)
+        isBackgroundNotificationEnabled.value = bgEnabled
+
+        if (bgEnabled) {
+            scheduleBackgroundNotificationWorker(context)
+        }
+        val perEnabled = prefs.getBoolean("is_permanent_notif", false)
+        isPermanentNotification.value = perEnabled
 
         if (prefs.contains("is_dark_theme")) {
             _isDarkTheme.value = prefs.getBoolean("is_dark_theme", false)
@@ -363,6 +382,7 @@ class CelcatViewModel : ViewModel() {
             .distinctBy { "${it.id}_${it.startMs}_${it.dayOfWeek}" }
             .sortedBy { it.startMs }
 
+        appContext?.let { checkAndTriggerUpcomingNotification(it) }
     }
 
     val disabledCategories = MutableStateFlow<Set<String>>(emptySet())
@@ -399,4 +419,94 @@ class CelcatViewModel : ViewModel() {
         return sw.toString()
     }
 
+
+    //NOTIFICATION FUNCTIONS
+
+
+    private var notificationHelper: MobileCelcatNotificationManager? = null
+
+    fun initNotificationManager(context: Context) {
+        if (notificationHelper == null) {
+            notificationHelper = MobileCelcatNotificationManager(context.applicationContext)
+        }
+    }
+    fun setPermanentNotificationSetting(enabled: Boolean, context: Context) {
+        isPermanentNotification.value = enabled
+
+        val prefs = context.getSharedPreferences("portablecat_prefs", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("is_permanent_notif", enabled).apply()
+
+        checkAndTriggerUpcomingNotification(context)
+    }
+
+    fun checkAndTriggerUpcomingNotification(context: Context) {
+        val now = overrideCalendar ?: Calendar.getInstance()
+        if(isDebugTimeOverride.value || selectedDate.value.get(Calendar.DAY_OF_WEEK) == now.get(Calendar.DAY_OF_WEEK)){
+
+            initNotificationManager(context)
+
+            val currentMsFromMidnight = (
+                    now.get(Calendar.HOUR_OF_DAY) * 3600_000 +
+                            now.get(Calendar.MINUTE) * 60_000 +
+                            now.get(Calendar.SECOND) * 1_000
+                    ).toLong()
+
+            val todayEvents = _displayedEvents.value.sortedBy { it.startMs }
+            val upcomingEvent = todayEvents.firstOrNull { it.startMs > currentMsFromMidnight }
+
+            if (upcomingEvent != null) {
+                val diffMs = upcomingEvent.startMs - currentMsFromMidnight
+                val diffMinutes = diffMs / (1000 * 60)
+
+                val offsetText = when {
+                    diffMinutes >= 60 -> "${diffMinutes / 60}h ${diffMinutes % 60}m"
+                    else -> "${diffMinutes}m"
+                }
+
+                val isPermanent = isPermanentNotification.value
+
+                if (isPermanent || diffMinutes <= 30) {
+                    notificationHelper?.showUpcomingClassNotification(
+                        subject = upcomingEvent.title.ifBlank { "Class" },
+                        room = upcomingEvent.location,
+                        offsetText = offsetText,
+                        isPermanent = isPermanent
+                    )
+                    return
+                }
+            }
+        }
+
+        notificationHelper?.dismissNotification()
+    }
+
+    fun scheduleBackgroundNotificationWorker(context: Context) {
+        val workRequest = PeriodicWorkRequestBuilder<ClassNotificationWorker>(
+            15, TimeUnit.MINUTES
+        ).build()
+
+        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+            "MobileCelcatClassCheck",
+            ExistingPeriodicWorkPolicy.KEEP,
+            workRequest
+        )
+    }
+
+    fun setBackgroundNotificationEnabled(enabled: Boolean, context: Context) {
+        isBackgroundNotificationEnabled.value = enabled
+
+        val prefs = context.getSharedPreferences("portablecat_prefs", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("is_background_notif_enabled", enabled).apply()
+
+        val workManager = WorkManager.getInstance(context.applicationContext)
+        if (enabled) {
+            scheduleBackgroundNotificationWorker(context)
+        } else {
+            workManager.cancelUniqueWork("MobileCelcatClassCheck")
+            MobileCelcatNotificationManager(context).dismissNotification()
+        }
+    }
 }
+
+
+

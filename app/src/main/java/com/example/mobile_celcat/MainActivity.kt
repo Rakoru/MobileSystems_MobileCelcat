@@ -130,8 +130,19 @@ fun AppContent(
     var expandedGroupDropdown by remember { mutableStateOf(false) }
     var isSettingsOpen by remember { mutableStateOf(false) }
 
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+        onResult = { isGranted ->
+            if (isGranted) {
+                viewModel.checkAndTriggerUpcomingNotification(context)
+            }
+        }
+    )
+
     LaunchedEffect(Unit) {
         viewModel.initAndLoad(context)
+
+        permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 
     Column(
@@ -165,7 +176,8 @@ fun AppContent(
                             color = CampusText
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                    }}
+                    }
+                }
                 Column(
                     horizontalAlignment = Alignment.End,
                 ) {
@@ -173,7 +185,12 @@ fun AppContent(
                         // Group Dropdown Selector
                         Box {
                             OutlinedButton(
-                                onClick = { expandedGroupDropdown = true },
+                                onClick = {
+                                    expandedGroupDropdown =
+                                        true; if (groups.isEmpty()) viewModel.retryOrRefreshAll(
+                                    context
+                                )
+                                },
                                 modifier = Modifier
                                     .height(36.dp)
                                     .width(125.dp),
@@ -331,37 +348,44 @@ fun AppContent(
                 }
             }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(horizontalAlignment = Alignment.End) {
-                var catIcon by remember { mutableStateOf(false) }
-                IconButton(onClick = { catIcon =! catIcon }) {
-                    Text(if (catIcon) " \uD80C\uDCE0" else " ", fontSize = 20.sp, color = CampusText)
+        if(!isSettingsOpen) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .height(IntrinsicSize.Min),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(horizontalAlignment = Alignment.End) {
+                    var catIcon by remember { mutableStateOf(false) }
+                    IconButton(onClick = { catIcon = !catIcon }) {
+                        Text(
+                            if (catIcon) " \uD80C\uDCE0" else " ",
+                            fontSize = 20.sp,
+                            color = CampusText
+                        )
+                    }
                 }
-            }
-            Spacer(modifier = Modifier.weight(1f))
+                Spacer(modifier = Modifier.weight(1f))
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = lastScheduleFetch?.format(
-                        DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm")
-                    )?.let {
-                        "Last schedule fetch: $it"
-                    } ?: "Schedule not fetched yet",
-                    fontSize = 10.sp,
-                    color = CampusText3
-                )
-            }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = lastScheduleFetch?.format(
+                            DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm")
+                        )?.let {
+                            "Last schedule fetch: $it"
+                        } ?: "Schedule not fetched yet",
+                        fontSize = 10.sp,
+                        color = CampusText3
+                    )
+                }
 
-            Spacer(modifier = Modifier.weight(1f))
+                Spacer(modifier = Modifier.weight(1f))
 
-            Column(horizontalAlignment = Alignment.End) {
-                IconButton(onClick = { isSettingsOpen = true }) {
-                    Text("⚙", fontSize = 20.sp, color = CampusText)
+                Column(horizontalAlignment = Alignment.End) {
+                    IconButton(onClick = { isSettingsOpen = true }) {
+                        Text("⚙", fontSize = 20.sp, color = CampusText)
+                    }
                 }
             }
         }
@@ -595,6 +619,89 @@ fun AppContent(
                                 }
                             }
                         }
+                    }
+
+                    val isPermanentNotif by viewModel.isPermanentNotification.collectAsState()
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, CampusBorder, RoundedCornerShape(12.dp)),
+                        color = CampusSurface2,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Permanent Notification",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CampusText
+                                )
+                                Text(
+                                    text = if (isPermanentNotif) "Always show next class notification" else "Show only within 30 min of class start",
+                                    fontSize = 12.sp,
+                                    color = CampusText2
+                                )
+                            }
+
+                            Switch(
+                                checked = isPermanentNotif,
+                                onCheckedChange = { isChecked ->
+                                    viewModel.setPermanentNotificationSetting(isChecked, context)
+                                }
+                            )
+                        }
+                    }
+
+                    val isBackgroundNotifEnabled by viewModel.isBackgroundNotificationEnabled.collectAsState()
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, CampusBorder, RoundedCornerShape(12.dp)),
+                        color = CampusSurface2,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Background Notifications",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CampusText
+                                )
+                                Text(
+                                    text = if (isBackgroundNotifEnabled) "Active outside the app" else "Disabled when app is closed",
+                                    fontSize = 12.sp,
+                                    color = CampusText2
+                                )
+                            }
+
+                            Switch(
+                                checked = isBackgroundNotifEnabled,
+                                onCheckedChange = { isChecked ->
+                                    viewModel.setBackgroundNotificationEnabled(isChecked, context)
+                                }
+                            )
+                        }
+
                     }
                 }
             }
