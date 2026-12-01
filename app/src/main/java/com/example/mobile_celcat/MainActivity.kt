@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
+//import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.material3.MaterialTheme
 
@@ -62,6 +62,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
@@ -98,12 +99,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val systemDark = isSystemInDarkTheme()
-            var isDarkTheme by remember { mutableStateOf(systemDark) }
+            val savedDarkTheme by viewModel.isDarkTheme.collectAsState()
+            val isDarkTheme = savedDarkTheme ?: systemDark
+
             Mobile_CelcatTheme(darkTheme = isDarkTheme) {
                 AppContent(
                     viewModel = viewModel,
                     isDarkTheme = isDarkTheme,
-                    onToggleTheme = { isDarkTheme = !isDarkTheme })
+                    onToggleTheme = { viewModel.toggleTheme(systemDark) }
+                )
             }
         }
     }
@@ -766,6 +770,7 @@ fun EventCard(event: CalendarEvent) {
 
 @Composable
 fun DebugErrorCard(detail: ErrorDetail) {
+    var showError by remember { mutableStateOf(false) }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -781,32 +786,63 @@ fun DebugErrorCard(detail: ErrorDetail) {
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Target URL: ${detail.targetUrl}",
+                text = "Check your internet connection and try again.",
+                fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.error
             )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text("Error Message:", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-            Text(detail.rawMessage, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text("Full Exception Stack Trace:", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-
-                    .padding(8.dp)
+            Button(onClick = { showError = !showError },
+                modifier = Modifier.height(36.dp),
+                shape = RoundedCornerShape(6.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = CampusSurface2)
             ) {
                 Text(
-                    text = detail.stackTrace,
-                    fontSize = 10.sp,
+                    text = "Show error details",
+                    fontSize = 12.sp,
+                    color = CampusText
+                )
+            }
+
+            if (showError) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Target URL: ${detail.targetUrl}",
+                    fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.error
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    "Error Message:",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.primary
                 )
+                Text(detail.rawMessage, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    "Full Exception Stack Trace:",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+
+                        .padding(8.dp)
+                ) {
+                    Text(
+                        text = detail.stackTrace,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
     }

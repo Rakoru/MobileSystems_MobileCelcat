@@ -62,6 +62,9 @@ class CelcatViewModel : ViewModel() {
     val lastScheduleFetch: StateFlow<LocalDateTime?> =
         _lastScheduleFetch.asStateFlow()
 
+    private val _isDarkTheme = MutableStateFlow<Boolean?>(null)
+    val isDarkTheme: StateFlow<Boolean?> = _isDarkTheme.asStateFlow()
+
     private var appContext: Context? = null
 
     var selectedDate = MutableStateFlow<Calendar>(Calendar.getInstance().apply {
@@ -74,6 +77,20 @@ class CelcatViewModel : ViewModel() {
     fun initAndLoad(context: Context) {
         appContext = context.applicationContext
 
+        val prefs = context.getSharedPreferences("portablecat_prefs", Context.MODE_PRIVATE)
+
+        if (prefs.contains("is_dark_theme")) {
+            _isDarkTheme.value = prefs.getBoolean("is_dark_theme", false)
+        }
+
+        prefs.getStringSet("disabled_categories", null)?.let { savedCategories ->
+            disabledCategories.value = savedCategories.toSet()
+        }
+
+        prefs.getString("last_schedule_fetch", null)?.let { savedTimestamp ->
+            _lastScheduleFetch.value = runCatching { LocalDateTime.parse(savedTimestamp) }.getOrNull()
+        }
+
         if (!sessionCookies.isNullOrBlank() && _groups.value.isNotEmpty()) {
             if (_statusState.value !is StatusState.Success) {
                 _statusState.value = StatusState.Success
@@ -81,23 +98,22 @@ class CelcatViewModel : ViewModel() {
             return
         }
 
-        val prefs = context.getSharedPreferences("portablecat_prefs", Context.MODE_PRIVATE)
         val lastGroupId = prefs.getString("cached_group_id", null)
         if (!lastGroupId.isNullOrBlank()) {
             val cachedJson = loadScheduleFromDisk(lastGroupId)
             if (!cachedJson.isNullOrBlank()) {
                 parseAndApplyRawJson(cachedJson, lastGroupId)
             }
-        }
+        } else {
+            viewModelScope.launch {
+                if (_statusState.value !is StatusState.Success) {
+                    _statusState.value = StatusState.Loading
+                }
 
-        viewModelScope.launch {
-            if (_statusState.value !is StatusState.Success) {
-                _statusState.value = StatusState.Loading
-            }
-
-            CelcatSessionManager(context).obtainSessionCookies { cookies ->
-                sessionCookies = cookies
-                fetchGroups()
+                CelcatSessionManager(context).obtainSessionCookies { cookies ->
+                    sessionCookies = cookies
+                    fetchGroups()
+                }
             }
         }
     }
@@ -146,12 +162,14 @@ class CelcatViewModel : ViewModel() {
                         )
                             .onSuccess { groupList ->
                                 _groups.value = groupList
+                                _statusState.value = StatusState.Success
+                                /*
 
                                 if (!cachedGroupId.isNullOrBlank()) {
                                     fetchSchedule(cachedGroupId, forceRefresh = true)
                                 } else {
                                     _statusState.value = StatusState.Success
-                                }
+                                }*/
                             }
                             .onFailure { exception ->
                                 _statusState.value = StatusState.Error(
@@ -246,6 +264,10 @@ class CelcatViewModel : ViewModel() {
                 .onSuccess { rawJson ->
                     saveScheduleToDisk(groupId, rawJson)
                     _lastScheduleFetch.value = LocalDateTime.now()
+                    appContext?.getSharedPreferences("portablecat_prefs", Context.MODE_PRIVATE)
+                        ?.edit()
+                        ?.putString("last_schedule_fetch", LocalDateTime.now().toString())
+                        ?.apply()
                     parseAndApplyRawJson(rawJson, groupId)
                 }
                 .onFailure { err ->
@@ -353,7 +375,22 @@ class CelcatViewModel : ViewModel() {
             current.add(categoryKey)
         }
         disabledCategories.value = current
+
+        appContext?.getSharedPreferences("portablecat_prefs", Context.MODE_PRIVATE)
+            ?.edit()
+            ?.putStringSet("disabled_categories", current)
+            ?.apply()
+
         refreshDateEvents()
+    }
+
+    fun toggleTheme(systemDefault: Boolean) {
+        val newValue = !(_isDarkTheme.value ?: systemDefault)
+        _isDarkTheme.value = newValue
+        appContext?.getSharedPreferences("portablecat_prefs", Context.MODE_PRIVATE)
+            ?.edit()
+            ?.putBoolean("is_dark_theme", newValue)
+            ?.apply()
     }
 
     private fun getStackTraceString(throwable: Throwable): String {
